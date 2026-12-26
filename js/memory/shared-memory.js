@@ -81,8 +81,18 @@ export class LocalMemory {
 // --- Meko MCP client -------------------------------------------------------
 // Streamable-HTTP MCP: POST JSON-RPC 2.0 to the endpoint, Accept both
 // application/json and text/event-stream, parse either shape.
+//
+// Verified live 2026-12-26: https://mcp.mekodata.ai/mcp answers any request
+// carrying a browser Origin header with 403 "Forbidden: origin not allowed"
+// and no CORS headers (standard MCP DNS-rebinding protection; MCP clients
+// are expected to be non-browser agents). A browser demo must therefore go
+// through the relay in proxy/meko-proxy-worker.js, which strips Origin and
+// forwards the caller's key per-request. Point `endpoint` at that relay
+// (https://<worker>.workers.dev/mcp). Direct browser calls fail honestly
+// and the UI says why.
+export const MEKO_DIRECT_ENDPOINT = "https://mcp.mekodata.ai/mcp";
 export class MekoMemory {
-  constructor({ endpoint = "https://mcp.mekodata.ai/mcp", apiKey, datapackId = null,
+  constructor({ endpoint = MEKO_DIRECT_ENDPOINT, apiKey, datapackId = null,
                 agentId = "triageswarm", fetchFn = null } = {}) {
     if (!apiKey) throw new Error("MekoMemory requires an API key");
     this.backend = "meko";
@@ -93,29 +103,66 @@ export class MekoMemory {
     this.fetchFn = fetchFn || ((...a) => fetch(...a));
     this.conversationId = newId("conv").replace(/-/g, "").padEnd(32, "0").slice(0, 32);
     this.rpcId = 0;
+    this.sessionId = null;
+    this.initialized = false;
+  }
+  async rpc(method, params, { notification = false } = {}) {
+    const payload = { jsonrpc: "2.0", method, params };
+    if (!notification) payload.id = ++this.rpcId;
+    let res;
+    try {
+      res = await this.fetchFn(this.endpoint, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Accept": "application/json, text/event-stream",
+          "Authorization": `Bearer ${this.apiKey}`,
+          ...(this.sessionId ? { "Mcp-Session-Id": this.sessionId } : {}),
+        },
+        body: JSON.stringify(payload),
+      });
+    } catch (err) {
+      // Browser fetch rejects with TypeError "Failed to fetch" when the
+      // preflight/response has no CORS headers — exactly what Meko's origin
+      // policy produces for direct browser calls.
+      throw new Error(
+        `Meko unreachable from browser (${err.message}). Meko MCP rejects ` +
+        `browser Origin headers (403 origin not allowed, no CORS); route ` +
+        `through the relay in proxy/ and set its URL as the endpoint.`);
+    }
+    const session = res.headers?.get?.("Mcp-Session-Id");
+    if (session) this.sessionId = session;
+    if (notification) return null;
+    if (!res.ok) {
+      const detail = (await res.text()).slice(0, 200);
+      throw new Error(`Meko MCP ${method} HTTP ${res.status}${detail ? `: ${detail}` : ""}`);
+    }
+    return parseMcpResponse(await res.text(), method);
+  }
+  async ensureInitialized() {
+    if (this.initialized) return;
+    this.initialized = true; // one attempt; stateless servers skip the rest
+    try {
+      await this.rpc("initialize", {
+        protocolVersion: "2025-03-26",
+        capabilities: {},
+        clientInfo: { name: "triageswarm", version: "1.1.0" },
+      });
+      await this.rpc("notifications/initialized", {}, { notification: true });
+    } catch (err) {
+      // A network/CORS failure here will fail tools/call too — surface it.
+      if (/unreachable from browser/.test(err.message)) throw err;
+      // Otherwise the server may be stateless; proceed to tools/call.
+    }
   }
   async callTool(name, args = {}) {
-    const payload = {
-      jsonrpc: "2.0", id: ++this.rpcId, method: "tools/call",
-      params: { name, arguments: {
-        agent_id: this.agentId,
-        conversation_id: this.conversationId,
-        ...(this.datapackId ? { datapack_id: this.datapackId } : {}),
-        ...args,
-      } },
-    };
-    const res = await this.fetchFn(this.endpoint, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Accept": "application/json, text/event-stream",
-        "Authorization": `Bearer ${this.apiKey}`,
-      },
-      body: JSON.stringify(payload),
-    });
-    if (!res.ok) throw new Error(`Meko MCP ${name} HTTP ${res.status}`);
-    const raw = await res.text();
-    return parseMcpResponse(raw, name);
+    await this.ensureInitialized();
+    return this.rpc("tools/call", { name, arguments: {
+      agent_id: this.agentId,
+      conversation_id: this.conversationId,
+      ...(this.datapackId ? { datapack_id: this.datapackId } : {}),
+      ...args,
+    } });
   }
   async search(query, limit = 5) {
     const out = await this.callTool("context_search", { query, limit });
