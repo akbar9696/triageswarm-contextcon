@@ -173,4 +173,77 @@ await ta("orchestrator recalls then remembers across two runs (never twice)", as
     "second run must recall the first run's decision trace");
 });
 
+// Meko browser-origin fix: relay proxy + initialize handshake + honest error
+const { handleRequest } = await import("../proxy/meko-proxy-worker.js");
+const proxyReq = (body, headers = {}) => new Request("https://relay.example/mcp", {
+  method: "POST",
+  headers: { Origin: "https://akbar9696.github.io",
+    Authorization: "Bearer test-key", "Content-Type": "application/json", ...headers },
+  body: JSON.stringify(body),
+});
+await ta("proxy relays tools/call, strips Origin, forwards key per-request", async () => {
+  let seen = null;
+  const fetchFn = async (url, opts) => {
+    seen = { url, opts };
+    return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: { ok: true } }),
+      { status: 200, headers: { "Content-Type": "application/json", "Mcp-Session-Id": "sess-1" } });
+  };
+  const res = await handleRequest(proxyReq(
+    { jsonrpc: "2.0", id: 1, method: "tools/call",
+      params: { name: "context_search", arguments: { query: "idor" } } }), fetchFn);
+  assert.equal(res.status, 200);
+  assert.equal(seen.url, "https://mcp.mekodata.ai/mcp");
+  assert.equal(seen.opts.headers.Authorization, "Bearer test-key");
+  assert.equal(seen.opts.headers.Origin, undefined);
+  assert.match(seen.opts.headers["User-Agent"], /triageswarm/);
+  assert.equal(res.headers.get("Access-Control-Allow-Origin"), "https://akbar9696.github.io");
+  assert.equal(res.headers.get("Mcp-Session-Id"), "sess-1");
+});
+await ta("proxy preflight + allowlist guards (origin, tool, method, auth)", async () => {
+  const fetchFn = async () => { throw new Error("must not be called"); };
+  const pre = await handleRequest(new Request("https://relay.example/mcp", {
+    method: "OPTIONS", headers: { Origin: "https://akbar9696.github.io" } }), fetchFn);
+  assert.equal(pre.status, 204);
+  assert.match(pre.headers.get("Access-Control-Allow-Headers"), /authorization/);
+  const badOrigin = await handleRequest(new Request("https://relay.example/mcp", {
+    method: "POST", headers: { Origin: "https://evil.example", Authorization: "Bearer k" },
+    body: "{}" }), fetchFn);
+  assert.equal(badOrigin.status, 403);
+  const badTool = await handleRequest(proxyReq(
+    { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "memory_delete_all" } }), fetchFn);
+  assert.equal(badTool.status, 403);
+  const noAuth = await handleRequest(new Request("https://relay.example/mcp", {
+    method: "POST", headers: { Origin: "https://akbar9696.github.io" }, body: "{}" }), fetchFn);
+  assert.equal(noAuth.status, 401);
+});
+await ta("meko client initializes session then calls tool with session id", async () => {
+  const calls = [];
+  const fetchFn = async (url, opts) => {
+    const body = JSON.parse(opts.body);
+    calls.push({ body, headers: opts.headers });
+    if (body.method === "initialize") {
+      return { ok: true, status: 200,
+        headers: { get: (n) => (n === "Mcp-Session-Id" ? "sess-42" : null) },
+        text: async () => JSON.stringify({ jsonrpc: "2.0", id: body.id,
+          result: { protocolVersion: "2025-03-26" } }) };
+    }
+    if (body.method === "notifications/initialized") {
+      return { ok: true, status: 202, headers: { get: () => null }, text: async () => "" };
+    }
+    return { ok: true, status: 200, headers: { get: () => null },
+      text: async () => JSON.stringify({ jsonrpc: "2.0", id: body.id,
+        result: { structuredContent: { results: { memory: [] } } } }) };
+  };
+  const meko = new MekoMemory({ apiKey: "k", endpoint: "https://relay.example/mcp", fetchFn });
+  await meko.search("idor", 3);
+  assert.deepEqual(calls.map((c) => c.body.method),
+    ["initialize", "notifications/initialized", "tools/call"]);
+  assert.equal(calls[2].headers["Mcp-Session-Id"], "sess-42");
+});
+await ta("meko client explains browser-origin failure instead of bare fetch error", async () => {
+  const meko = new MekoMemory({ apiKey: "k",
+    fetchFn: async () => { throw new TypeError("Failed to fetch"); } });
+  await assert.rejects(() => meko.search("idor", 3), /origin not allowed.*relay/s);
+});
+
 console.log(`\n${passed} tests passed`);
