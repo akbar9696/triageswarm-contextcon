@@ -1,7 +1,7 @@
-import { runSwarm, AGENTS } from "./orchestrator.js";
-import { SCENARIOS } from "./scenarios.js";
-import { CORPUS } from "./corpus.js";
-import { LocalMemory, MekoMemory, SharedMemory, classifyMekoError } from "./memory/shared-memory.js";
+import { runSwarm, AGENTS } from "./orchestrator.js?v=20261226b";
+import { SCENARIOS } from "./scenarios.js?v=20261226b";
+import { CORPUS } from "./corpus.js?v=20261226b";
+import { LocalMemory, MekoMemory, SharedMemory, classifyMekoError } from "./memory/shared-memory.js?v=20261226b";
 
 const $ = (id) => document.getElementById(id);
 const input = $("reportInput"), runBtn = $("runBtn"), traceEl = $("trace");
