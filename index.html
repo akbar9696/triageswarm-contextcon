@@ -41,6 +41,7 @@
     <p class="hint" id="memoryStatus">Backend: local demo memory (seeded prior reports). Connect a Meko datapack to share memory across agents and sessions.</p>
     <div class="row"><label>Meko API key (stored only in this browser)<input id="mekoKey" type="password" placeholder="mko_tkn_…" autocomplete="off"></label></div>
     <div class="row"><label>Datapack ID (optional)<input id="mekoDatapack" type="text" placeholder="default datapack"></label></div>
+    <div class="row"><label>MCP relay endpoint (Meko rejects direct browser calls — see proxy/ in repo)<input id="mekoEndpoint" type="text" placeholder="https://triageswarm-meko-proxy.&lt;account&gt;.workers.dev/mcp"></label></div>
     <button id="mekoSave" class="run secondary">Connect Meko datapack</button>
     <ul id="memoryList" class="history"><li class="empty">No memories recalled yet.</li></ul>
     <h3>Run history</h3>
