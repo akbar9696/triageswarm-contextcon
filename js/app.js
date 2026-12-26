@@ -15,20 +15,24 @@ function buildMemory() {
   });
   const key = localStorage.getItem("triageswarm-meko-key") || "";
   const datapack = localStorage.getItem("triageswarm-meko-datapack") || "";
-  const meko = key ? new MekoMemory({ apiKey: key, datapackId: datapack || null }) : null;
+  const endpoint = localStorage.getItem("triageswarm-meko-endpoint") || "";
+  const meko = key ? new MekoMemory({ apiKey: key, datapackId: datapack || null,
+    ...(endpoint ? { endpoint } : {}) }) : null;
   return new SharedMemory({ meko, local });
 }
 let memory = buildMemory();
 function renderMemoryStatus() {
   $("memoryStatus").textContent = memory.meko
-    ? "Backend: Meko datapack via MCP (context_search + memory_add). Local mirror kept for offline history."
+    ? "Backend: Meko datapack via MCP relay (context_search + memory_add). Meko rejects direct browser calls, so the key is forwarded per-request through the proxy/ relay and never stored server-side. Local mirror kept for offline history."
     : "Backend: local demo memory (seeded prior reports). Connect a Meko datapack to share memory across agents and sessions.";
 }
 $("mekoKey").value = localStorage.getItem("triageswarm-meko-key") || "";
 $("mekoDatapack").value = localStorage.getItem("triageswarm-meko-datapack") || "";
+$("mekoEndpoint").value = localStorage.getItem("triageswarm-meko-endpoint") || "";
 $("mekoSave").addEventListener("click", () => {
   localStorage.setItem("triageswarm-meko-key", $("mekoKey").value.trim());
   localStorage.setItem("triageswarm-meko-datapack", $("mekoDatapack").value.trim());
+  localStorage.setItem("triageswarm-meko-endpoint", $("mekoEndpoint").value.trim());
   memory = buildMemory(); renderMemoryStatus();
   $("mekoSave").textContent = memory.meko ? "Meko connected \u2713 (next run recalls from datapack)" : "Connect Meko datapack";
 });
