@@ -1,10 +1,10 @@
 // Orchestrator — runs the five agents as a pipeline over shared state,
 // with a full trace (input summary, decision, duration) and fallbacks.
-import { intakeAgent } from "./agents/intake.js";
-import { duplicateAgent } from "./agents/duplicate.js";
-import { severityAgent } from "./agents/severity.js";
-import { verifierAgent } from "./agents/verifier.js";
-import { reporterAgent } from "./agents/reporter.js";
+import { intakeAgent } from "./agents/intake.js?v=20261226b";
+import { duplicateAgent } from "./agents/duplicate.js?v=20261226b";
+import { severityAgent } from "./agents/severity.js?v=20261226b";
+import { verifierAgent } from "./agents/verifier.js?v=20261226b";
+import { reporterAgent } from "./agents/reporter.js?v=20261226b";
 
 const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
