@@ -246,4 +246,25 @@ await ta("meko client explains browser-origin failure instead of bare fetch erro
   await assert.rejects(() => meko.search("idor", 3), /origin not allowed.*relay/s);
 });
 
+await ta("meko client sanitizes pasted key (Bearer prefix + whitespace)", async () => {
+  let seenAuth = null;
+  const fetchFn = async (url, opts) => {
+    seenAuth = opts.headers.Authorization;
+    const body = JSON.parse(opts.body);
+    return { ok: true, status: 200, headers: { get: () => null },
+      text: async () => JSON.stringify({ jsonrpc: "2.0", id: body.id,
+        result: { structuredContent: { results: { memory: [] } } } }) };
+  };
+  const meko = new MekoMemory({ apiKey: "  Bearer mko_tkn_abc\n123 ", fetchFn });
+  await meko.search("idor", 3);
+  assert.equal(seenAuth, "Bearer mko_tkn_abc123");
+});
+await ta("meko client surfaces 401 invalid_token instead of masking it", async () => {
+  const fetchFn = async () => ({ ok: false, status: 401,
+    headers: { get: () => null },
+    text: async () => JSON.stringify({ error: "invalid_token" }) });
+  const meko = new MekoMemory({ apiKey: "mko_tkn_dummy", fetchFn });
+  await assert.rejects(() => meko.datapacks(), /HTTP 401.*invalid_token/s);
+});
+
 console.log(`\n${passed} tests passed`);
