@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TriageSwarm × Meko — Shared-Memory Bug Bounty Agent Swarm</title>
 <meta name="description" content="Five cooperating agents triage a bug bounty report with shared memory on Meko: recall prior decisions, duplicate detection, CVSS severity, guardrail gate, decision trace written back. ContextCon entry.">
-<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/style.css?v=20261226b">
 </head>
 <body>
 <header class="topbar">
@@ -78,6 +78,6 @@
 <footer>
   <p>Built for ContextCon: Remember Everything (YugabyteDB × HackerEarth), theme “Never Solve It Twice” / Best Auditability. Shared memory runs on a Meko datapack over MCP (context_search before solving, memory_add decision trace after); without a key the same interface runs on a labeled local fallback so the demo works with zero setup. Duplicate detection uses TF-IDF cosine similarity against a small embedded corpus of synthetic prior reports; severity uses the CVSS v3.1 base-score formula with an inferred, explained vector. It assists triage — a human still decides.</p>
 </footer>
-<script type="module" src="js/app.js"></script>
+<script type="module" src="js/app.js?v=20261226b"></script>
 </body>
 </html>
