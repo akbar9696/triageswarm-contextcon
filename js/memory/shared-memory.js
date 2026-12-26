@@ -91,13 +91,19 @@ export class LocalMemory {
 // (https://<worker>.workers.dev/mcp). Direct browser calls fail honestly
 // and the UI says why.
 export const MEKO_DIRECT_ENDPOINT = "https://mcp.mekodata.ai/mcp";
+// Meko keys are bare mko_tkn_… tokens sent as "Authorization: Bearer <key>".
+// Users often paste the whole header or pick up stray whitespace/newlines
+// from the portal dialog; normalize instead of sending a doomed token.
+export function sanitizeApiKey(raw) {
+  return String(raw || "").trim().replace(/^Bearer\s+/i, "").replace(/\s+/g, "");
+}
 export class MekoMemory {
   constructor({ endpoint = MEKO_DIRECT_ENDPOINT, apiKey, datapackId = null,
                 agentId = "triageswarm", fetchFn = null } = {}) {
-    if (!apiKey) throw new Error("MekoMemory requires an API key");
+    if (!sanitizeApiKey(apiKey)) throw new Error("MekoMemory requires an API key");
     this.backend = "meko";
     this.endpoint = endpoint;
-    this.apiKey = apiKey;
+    this.apiKey = sanitizeApiKey(apiKey);
     this.datapackId = datapackId;
     this.agentId = agentId;
     this.fetchFn = fetchFn || ((...a) => fetch(...a));
@@ -152,6 +158,9 @@ export class MekoMemory {
     } catch (err) {
       // A network/CORS failure here will fail tools/call too — surface it.
       if (/unreachable from browser/.test(err.message)) throw err;
+      // Auth failures will fail tools/call identically; surface them now
+      // instead of masking a bad/revoked key behind a stateless retry.
+      if (/HTTP 40[13]\b/.test(err.message)) throw err;
       // Otherwise the server may be stateless; proceed to tools/call.
     }
   }
