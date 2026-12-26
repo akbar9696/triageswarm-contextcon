@@ -15,7 +15,7 @@ function buildMemory() {
   });
   const key = localStorage.getItem("triageswarm-meko-key") || "";
   const datapack = localStorage.getItem("triageswarm-meko-datapack") || "";
-  const endpoint = localStorage.getItem("triageswarm-meko-endpoint") || "";
+  const endpoint = localStorage.getItem("triageswarm-meko-endpoint") || "https://triageswarm-meko-proxy.akbarmaulana6699.workers.dev/mcp";
   const meko = key ? new MekoMemory({ apiKey: key, datapackId: datapack || null,
     ...(endpoint ? { endpoint } : {}) }) : null;
   return new SharedMemory({ meko, local });
@@ -28,7 +28,7 @@ function renderMemoryStatus() {
 }
 $("mekoKey").value = localStorage.getItem("triageswarm-meko-key") || "";
 $("mekoDatapack").value = localStorage.getItem("triageswarm-meko-datapack") || "";
-$("mekoEndpoint").value = localStorage.getItem("triageswarm-meko-endpoint") || "";
+$("mekoEndpoint").value = localStorage.getItem("triageswarm-meko-endpoint") || "https://triageswarm-meko-proxy.akbarmaulana6699.workers.dev/mcp";
 $("mekoSave").addEventListener("click", () => {
   localStorage.setItem("triageswarm-meko-key", $("mekoKey").value.trim());
   localStorage.setItem("triageswarm-meko-datapack", $("mekoDatapack").value.trim());
