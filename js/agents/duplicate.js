@@ -1,5 +1,5 @@
 // Duplicate Agent — TF-IDF cosine similarity against the embedded corpus.
-import { CORPUS } from "../corpus.js";
+import { CORPUS } from "../corpus.js?v=20261226b";
 
 const STOP = new Set(("the a an and or of to in on for with without is are be can this that it as at by from any other user users account").split(" "));
 
