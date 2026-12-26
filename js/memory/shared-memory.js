@@ -97,6 +97,15 @@ export const MEKO_DIRECT_ENDPOINT = "https://mcp.mekodata.ai/mcp";
 export function sanitizeApiKey(raw) {
   return String(raw || "").trim().replace(/^Bearer\s+/i, "").replace(/\s+/g, "");
 }
+// Distinguish a genuinely rejected key (401/403 invalid_token) from a
+// request-shape/validation error, where auth already passed and telling
+// the user to regenerate their key would be wrong.
+export function classifyMekoError(err) {
+  const msg = String(err?.message || err || "");
+  if (/HTTP 40[13]\b|invalid_token|unauthorized|forbidden/i.test(msg)) return "auth";
+  if (/validation error|unexpected keyword|unexpected argument/i.test(msg)) return "validation";
+  return "other";
+}
 export class MekoMemory {
   constructor({ endpoint = MEKO_DIRECT_ENDPOINT, apiKey, datapackId = null,
                 agentId = "triageswarm", fetchFn = null } = {}) {
@@ -166,12 +175,30 @@ export class MekoMemory {
   }
   async callTool(name, args = {}) {
     await this.ensureInitialized();
-    return this.rpc("tools/call", { name, arguments: {
+    return this.rpc("tools/call", { name, arguments: this.toolArguments(name, args) });
+  }
+  // Per-tool argument allowlists from the official Meko MCP reference
+  // (docs.mekodata.ai/reference/mcp-server/, verified 2026-12-26).
+  // Meko validates strictly: an unexpected argument is a hard error.
+  // Notably datapack_list takes conversation_id/query/limit/datapack_id
+  // and rejects agent_id, while the memory/context tools accept
+  // agent_id + conversation_id + datapack_id for trace attribution.
+  toolArguments(name, args = {}) {
+    const identity = {
       agent_id: this.agentId,
       conversation_id: this.conversationId,
       ...(this.datapackId ? { datapack_id: this.datapackId } : {}),
-      ...args,
-    } });
+    };
+    const allowed = {
+      context_search: ["query", "conversation_id", "agent_id", "datapack_id", "limit", "force_source"],
+      memory_add: ["text", "conversation_id", "agent_id", "run_id", "metadata", "messages", "datapack_id"],
+      memory_search: ["query", "conversation_id", "agent_id", "limit", "datapack_id", "run_id"],
+      memory_get_all: ["conversation_id", "agent_id", "datapack_id", "promoted", "page", "page_size"],
+      datapack_list: ["conversation_id", "query", "limit", "datapack_id"],
+    }[name];
+    const merged = { ...identity, ...args };
+    if (!allowed) return merged;
+    return Object.fromEntries(Object.entries(merged).filter(([k]) => allowed.includes(k)));
   }
   async search(query, limit = 5) {
     const out = await this.callTool("context_search", { query, limit });
