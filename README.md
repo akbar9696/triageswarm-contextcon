@@ -34,12 +34,28 @@ report ─▶ Memory Agent · recall ──context_search──▶ Meko datapack
 ```
 
 - **Backend 1 — Meko (production path).** `js/memory/shared-memory.js`
-  speaks MCP (JSON-RPC `tools/call`) to the Meko endpoint:
+  speaks MCP (JSON-RPC `initialize` + `tools/call`) to the Meko endpoint:
   `context_search` before solving, `memory_add` for the decision trace,
   `memory_get_all` / `datapack_list` for inspection. Paste a Meko API key
   (and optional datapack ID) in the UI; it is stored only in your browser's
-  localStorage and sent only to the Meko MCP endpoint. Every agent shares
-  one datapack, so memory survives sessions and crosses tools.
+  localStorage. Every agent shares one datapack, so memory survives
+  sessions and crosses tools.
+  - **Browser-origin relay (verified live 2026-12-26).** Meko Cloud MCP
+    answers any request carrying a browser `Origin` header with
+    `403 "Forbidden: origin not allowed"` and no CORS headers — standard
+    MCP DNS-rebinding protection, since MCP clients are expected to be
+    non-browser agents. Direct browser calls therefore fail with
+    "Failed to fetch". The fix is `proxy/meko-proxy-worker.js`, a thin
+    Cloudflare Worker relay (free tier): it allows CORS only for this
+    demo's origin, strips `Origin`/cookies, forwards your key per-request
+    (never stored or logged), and relays only `initialize` / `ping` /
+    allowlisted `tools/call` names, so it is not an open proxy. Deploy it
+    with `cd proxy && npx wrangler deploy`, then paste the resulting
+    `https://<worker>.workers.dev/mcp` URL into the UI's relay-endpoint
+    field. Trade-off: one extra hop and a relay you control, in exchange
+    for a browser demo that can use a real datapack; judges who prefer a
+    native MCP client can skip the relay entirely with
+    `mcp-config.example.json`.
 - **Backend 2 — local fallback (zero-setup demo).** Same interface,
   deterministic token-overlap cosine search over seeded prior reports plus
   every decision trace written this browser. The UI always labels which
@@ -71,16 +87,18 @@ Static site, no build step:
 
 ```sh
 python3 -m http.server 8000   # then open http://127.0.0.1:8000/?demo=valid
-node tests/run-tests.mjs      # 21 unit tests, no dependencies
+node tests/run-tests.mjs      # 25 unit tests, no dependencies
 ```
 
 To use real Meko memory: create a free Meko account, create a datapack,
-generate an API key, paste key + datapack ID into the Shared Memory panel,
-click **Connect Meko datapack**, run a scenario twice.
+generate an API key, deploy the relay (`cd proxy && npx wrangler deploy`),
+paste key + datapack ID + relay endpoint into the Shared Memory panel,
+click **Connect Meko datapack**, run a scenario twice. The second run
+should report `Served by: meko` and recall the first run's decision trace.
 
 ## Tests
 
-21 Node unit tests (`tests/run-tests.mjs`): intake parsing, TF-IDF
+25 Node unit tests (`tests/run-tests.mjs`): intake parsing, TF-IDF
 duplicate detection, CVSS reference values (9.8 / 0), guardrail gate,
 full pipeline, local memory recall, Meko MCP client request shape
 (auth header, datapack routing, `context_search` / `memory_add`), SSE
@@ -94,9 +112,12 @@ and recall-then-remember across two runs.
   semantic + keyword + entity search.
 - CVSS vectors are inferred starting points for a human triager, with
   reasons shown so they can be overridden.
-- The Meko client is verified against the documented MCP tool contract
-  with mocked transport in tests; live-datapack verification requires the
-  entrant's own free Meko account key (never committed to this repo).
+- The Meko client and relay are verified against the documented MCP tool
+  contract with mocked transport in tests, and the browser-origin root
+  cause was verified live against the real endpoint (403 with `Origin`,
+  401 auth challenge without). Final served-by-Meko verification requires
+  the entrant's own free Meko account key through the deployed relay
+  (key never committed to this repo).
 - No fabricated metrics anywhere. It assists triage — a human still decides.
 
 ## Disclosure
