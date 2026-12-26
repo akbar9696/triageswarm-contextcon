@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TriageSwarm × Meko — Shared-Memory Bug Bounty Agent Swarm</title>
+<meta name="description" content="Five cooperating agents triage a bug bounty report with shared memory on Meko: recall prior decisions, duplicate detection, CVSS severity, guardrail gate, decision trace written back. ContextCon entry.">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <div class="logo" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
+    <div>
+      <h1>TriageSwarm</h1>
+      <p>Bug bounty triage by five agents that <b>remember</b>: shared memory on a Meko datapack, so no report is ever triaged from zero twice.</p>
+    </div>
+  </div>
+  <div class="badges">
+    <span class="badge">5 agents + memory</span><span class="badge">Meko shared context</span><span class="badge">ContextCon</span>
+  </div>
+</header>
+
+<main class="layout">
+  <section class="panel input-panel">
+    <h2>1 · Report intake</h2>
+    <div class="scenarios">
+      <span>One-click demos:</span>
+      <button data-scenario="valid">Valid IDOR</button>
+      <button data-scenario="duplicate">Likely duplicate</button>
+      <button data-scenario="weak">Weak report</button>
+    </div>
+    <textarea id="reportInput" rows="16" spellcheck="false"
+      placeholder="Paste a bug bounty report here…&#10;&#10;Title: …&#10;Target: https://…&#10;&#10;Steps to reproduce:&#10;1. …&#10;2. …&#10;&#10;Impact: …"></textarea>
+    <div class="row">
+      <label>Target hint (optional)<input id="targetHint" type="text" placeholder="https://app.example.com/api/…"></label>
+    </div>
+    <button id="runBtn" class="run">▶ Run the swarm</button>
+    <p class="hint">The pipeline runs Intake → Duplicate → Severity → Verifier → Reporter over shared state. Every decision is traced below.</p>
+    <h3>Shared memory (Meko)</h3>
+    <p class="hint" id="memoryStatus">Backend: local demo memory (seeded prior reports). Connect a Meko datapack to share memory across agents and sessions.</p>
+    <div class="row"><label>Meko API key (stored only in this browser)<input id="mekoKey" type="password" placeholder="mko_tkn_…" autocomplete="off"></label></div>
+    <div class="row"><label>Datapack ID (optional)<input id="mekoDatapack" type="text" placeholder="default datapack"></label></div>
+    <button id="mekoSave" class="run secondary">Connect Meko datapack</button>
+    <ul id="memoryList" class="history"><li class="empty">No memories recalled yet.</li></ul>
+    <h3>Run history</h3>
+    <ul id="history" class="history"><li class="empty">No runs yet.</li></ul>
+  </section>
+
+  <section class="panel pipeline-panel">
+    <h2>2 · Agent pipeline</h2>
+    <ol id="pipeline" class="pipeline"></ol>
+    <h3>Trace log</h3>
+    <pre id="trace" class="trace">Waiting for a run…</pre>
+  </section>
+
+  <section class="panel results-panel">
+    <h2>3 · Verdict</h2>
+    <div id="verdict" class="verdict empty-state">
+      <p>Run a scenario or paste your own report. The swarm will score duplicate risk, infer a CVSS vector, apply guardrail checks, and draft the submittable report.</p>
+    </div>
+    <div id="scores"></div>
+    <div id="checks"></div>
+    <div id="draftWrap" hidden>
+      <div class="draft-head">
+        <h3>Submittable draft (markdown)</h3>
+        <div>
+          <button id="copyBtn">Copy</button>
+          <button id="downloadBtn">Download .md</button>
+        </div>
+      </div>
+      <pre id="draft" class="draft"></pre>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <p>Built for ContextCon: Remember Everything (YugabyteDB × HackerEarth), theme “Never Solve It Twice” / Best Auditability. Shared memory runs on a Meko datapack over MCP (context_search before solving, memory_add decision trace after); without a key the same interface runs on a labeled local fallback so the demo works with zero setup. Duplicate detection uses TF-IDF cosine similarity against a small embedded corpus of synthetic prior reports; severity uses the CVSS v3.1 base-score formula with an inferred, explained vector. It assists triage — a human still decides.</p>
+</footer>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
