@@ -267,4 +267,52 @@ await ta("meko client surfaces 401 invalid_token instead of masking it", async (
   await assert.rejects(() => meko.datapacks(), /HTTP 401.*invalid_token/s);
 });
 
+// Per-tool argument schemas (docs.mekodata.ai/reference/mcp-server/):
+// datapack_list rejects agent_id; memory/context tools accept identity args.
+const { classifyMekoError } = await import("../js/memory/shared-memory.js");
+const captureToolCall = () => {
+  const calls = [];
+  const fetchFn = async (url, opts) => {
+    const body = JSON.parse(opts.body);
+    calls.push(body);
+    return { ok: true, status: 200, headers: { get: () => null },
+      text: async () => JSON.stringify({ jsonrpc: "2.0", id: body.id,
+        result: { structuredContent: { results: { memory: [] }, memories: [], id: "m1" } } }) };
+  };
+  return { calls, fetchFn,
+    toolArgs: () => calls.find((c) => c.method === "tools/call").params.arguments };
+};
+await ta("datapack_list sends no agent_id (official schema)", async () => {
+  const cap = captureToolCall();
+  const meko = new MekoMemory({ apiKey: "k", datapackId: "dp-1", fetchFn: cap.fetchFn });
+  await meko.datapacks();
+  const args = cap.toolArgs();
+  assert.equal("agent_id" in args, false, JSON.stringify(args));
+  assert.ok(args.conversation_id);
+  assert.equal(args.datapack_id, "dp-1");
+});
+await ta("context_search/memory_add/memory_get_all keep identity args", async () => {
+  for (const run of [
+    (m) => m.search("idor", 5),
+    (m) => m.add({ kind: "decision-trace", text: "gate PASS" }),
+    (m) => m.list(20),
+  ]) {
+    const cap = captureToolCall();
+    const meko = new MekoMemory({ apiKey: "k", datapackId: "dp-1", fetchFn: cap.fetchFn });
+    await run(meko);
+    const args = cap.toolArgs();
+    assert.equal(args.agent_id, "triageswarm", JSON.stringify(args));
+    assert.ok(args.conversation_id);
+    assert.equal(args.datapack_id, "dp-1");
+  }
+});
+t("classifyMekoError separates auth rejection from validation errors", () => {
+  assert.equal(classifyMekoError(new Error(
+    'Meko MCP tools/call HTTP 401: {"error":"invalid_token"}')), "auth");
+  assert.equal(classifyMekoError(new Error(
+    "Meko MCP tools/call: 1 validation error for call[datapack_list] " +
+    "agent_id Unexpected keyword argument")), "validation");
+  assert.equal(classifyMekoError(new Error("Meko unreachable from browser")), "other");
+});
+
 console.log(`\n${passed} tests passed`);
