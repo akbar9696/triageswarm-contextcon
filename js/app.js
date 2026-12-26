@@ -29,12 +29,21 @@ function renderMemoryStatus() {
 $("mekoKey").value = localStorage.getItem("triageswarm-meko-key") || "";
 $("mekoDatapack").value = localStorage.getItem("triageswarm-meko-datapack") || "";
 $("mekoEndpoint").value = localStorage.getItem("triageswarm-meko-endpoint") || "https://triageswarm-meko-proxy.akbarmaulana6699.workers.dev/mcp";
-$("mekoSave").addEventListener("click", () => {
+$("mekoSave").addEventListener("click", async () => {
   localStorage.setItem("triageswarm-meko-key", $("mekoKey").value.trim());
   localStorage.setItem("triageswarm-meko-datapack", $("mekoDatapack").value.trim());
   localStorage.setItem("triageswarm-meko-endpoint", $("mekoEndpoint").value.trim());
   memory = buildMemory(); renderMemoryStatus();
-  $("mekoSave").textContent = memory.meko ? "Meko connected \u2713 (next run recalls from datapack)" : "Connect Meko datapack";
+  if (!memory.meko) { $("mekoSave").textContent = "Connect Meko datapack"; return; }
+  // Verify the key against Meko immediately (datapack_list) so a bad or
+  // revoked key fails here with the real error, not silently at run time.
+  $("mekoSave").textContent = "Verifying key with Meko\u2026";
+  try {
+    await memory.meko.datapacks();
+    $("mekoSave").textContent = "Meko connected \u2713 key verified (next run recalls from datapack)";
+  } catch (err) {
+    $("mekoSave").textContent = `Meko key rejected: ${err.message} — generate a fresh key in Meko Settings > API Keys, paste it here, reconnect.`;
+  }
 });
 renderMemoryStatus();
 
