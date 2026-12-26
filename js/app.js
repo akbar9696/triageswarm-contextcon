@@ -1,7 +1,7 @@
 import { runSwarm, AGENTS } from "./orchestrator.js";
 import { SCENARIOS } from "./scenarios.js";
 import { CORPUS } from "./corpus.js";
-import { LocalMemory, MekoMemory, SharedMemory } from "./memory/shared-memory.js";
+import { LocalMemory, MekoMemory, SharedMemory, classifyMekoError } from "./memory/shared-memory.js";
 
 const $ = (id) => document.getElementById(id);
 const input = $("reportInput"), runBtn = $("runBtn"), traceEl = $("trace");
@@ -42,7 +42,12 @@ $("mekoSave").addEventListener("click", async () => {
     await memory.meko.datapacks();
     $("mekoSave").textContent = "Meko connected \u2713 key verified (next run recalls from datapack)";
   } catch (err) {
-    $("mekoSave").textContent = `Meko key rejected: ${err.message} — generate a fresh key in Meko Settings > API Keys, paste it here, reconnect.`;
+    // Only an auth failure means the key itself is bad. A validation or
+    // transport error means auth passed (or never ran) — don't tell the
+    // user to regenerate a working key.
+    $("mekoSave").textContent = classifyMekoError(err) === "auth"
+      ? `Meko key rejected: ${err.message} — generate a fresh key in Meko Settings > API Keys, paste it here, reconnect.`
+      : `Meko connection error (key not rejected): ${err.message}`;
   }
 });
 renderMemoryStatus();
